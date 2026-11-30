@@ -20,3 +20,7 @@ frontend/node_modules/
 
 # Built SPA output (vite build -> server/web)
 server/web/
+
+# BEGIN worktree-isolation
+.worktrees/
+# END worktree-isolation

@@ -1,0 +1,6 @@
+
+# BEGIN worktree-isolation
+!.worktrees/
+!.worktrees/registry.json
+!.worktrees/**
+# END worktree-isolation
