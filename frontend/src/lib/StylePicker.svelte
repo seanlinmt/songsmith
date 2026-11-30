@@ -2,10 +2,29 @@
   let { presets = [], saved = [], activeKeys = new Set(), onToggle, onClose } = $props();
 
   let query = $state('');
-  let family = $state('All');
+  const FAMILY_STORAGE_KEY = 'songsmith.styleFamily';
+
+  function loadFamily() {
+    try {
+      const v = localStorage.getItem(FAMILY_STORAGE_KEY);
+      return v || 'All';
+    } catch {
+      return 'All';
+    }
+  }
+
+  let family = $state(loadFamily());
   let searchEl = $state();
   let panelEl = $state();
   let doneEl = $state();
+
+  $effect(() => {
+    try {
+      localStorage.setItem(FAMILY_STORAGE_KEY, family);
+    } catch {
+      /* storage unavailable (private mode) — non-fatal */
+    }
+  });
 
   const FAMILIES = [
     { name: 'Hip Hop & Rap', match: ['hip hop', 'boom bap', 'rap', 'trap', 'drill', 'phonk', 'cloud rap'] },
@@ -45,10 +64,15 @@
 
   const filtered = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    return all.filter((p) => {
+    const list = all.filter((p) => {
       if (family !== 'All' && p.family !== family) return false;
       if (!q) return true;
       return [p.name, ...(p.tags || [])].join(' ').toLowerCase().includes(q);
+    });
+    // Saved styles first — the user created them deliberately.
+    return [...list].sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'saved' ? -1 : 1;
+      return a.name.localeCompare(b.name);
     });
   });
 
@@ -106,7 +130,10 @@
         <button class="style-pick" type="button" role="option" aria-selected={activeKeys.has(p.key)}
           onclick={() => onToggle(p, p.key)}
           data-od-id="style-pick">
-          <span class="style-pick-name">{p.name}</span>
+          <span class="style-pick-name">
+            {#if p.kind === 'saved'}<span class="saved-dot" aria-hidden="true"></span>{/if}
+            {p.name}
+          </span>
           <span class="style-pick-tags">{(p.tags || []).slice(0, 4).join(' · ')}</span>
         </button>
       {/each}
@@ -174,7 +201,13 @@
     background: var(--accent);
     border-color: var(--accent);
   }
-  .style-pick-name { font: 700 13px/1.2 var(--font); color: var(--text); }
+  .style-pick-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 700 13px/1.2 var(--font);
+    color: var(--text);
+  }
   .style-pick[aria-selected="true"] .style-pick-name { color: var(--accent-ink); }
   .style-pick-tags { font: 500 11.5px/1.3 var(--font); color: var(--text-dim); }
   .style-pick[aria-selected="true"] .style-pick-tags { color: var(--accent-ink); opacity: 0.8; }
