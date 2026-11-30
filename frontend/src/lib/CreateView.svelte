@@ -4,6 +4,7 @@
   import { toast } from './toast.svelte.js';
   import { PRESETS } from './songs.js';
   import { fmtDur } from './format.js';
+  import StylePicker from './StylePicker.svelte';
 
   let { health, onStarted } = $props();
 
@@ -37,6 +38,23 @@
   let savingStyle = $state(false);
   let removingIds = $state(new Set());
   let nameEl = $state();
+  let pickerOpen = $state(false);
+  let browseEl = $state();
+
+  const QUICK_PICKS = [
+    'Hip Hop', 'Pop', 'Rock', 'Electronic', 'Lo-fi Hip Hop', 'Ambient',
+    'Synthwave', 'R&B',
+  ];
+  const quickPresets = $derived(
+    QUICK_PICKS.map((name) =>
+      stylePresets.find((p) => p.name.toLowerCase() === name.toLowerCase()),
+    ).filter(Boolean),
+  );
+
+  function closePicker() {
+    pickerOpen = false;
+    if (browseEl) browseEl.focus();
+  }
 
   let promptEl = $state();
 
@@ -269,10 +287,15 @@
         </button>
       </div>
       <div class="chip-row" id="styleChips" role="group" aria-labelledby="styleLabel" data-od-id="style-chips">
-        {#each stylePresets as c (c.key)}
+        {#each quickPresets as c (c.key)}
           <button class="chip" type="button" aria-pressed={activeStyleKeys.has(c.key)}
             onclick={() => toggleStyle(c)}>{c.name}</button>
         {/each}
+        <button class="chip browse-chip" type="button" bind:this={browseEl}
+          onclick={() => (pickerOpen = true)} aria-haspopup="dialog"
+          aria-expanded={pickerOpen} data-od-id="browse-styles">
+          Browse all styles…
+        </button>
         {#each savedStyles as s (s.id)}
           <span class="chip saved-chip" class:on={activeStyleKeys.has('saved:' + s.id)}>
             <span class="saved-dot" aria-hidden="true"></span>
@@ -431,3 +454,13 @@
     </div>
   </aside>
 </div>
+
+{#if pickerOpen}
+  <StylePicker
+    presets={stylePresets}
+    saved={savedStyles}
+    activeKeys={activeStyleKeys}
+    onToggle={toggleStyle}
+    onClose={closePicker}
+  />
+{/if}
