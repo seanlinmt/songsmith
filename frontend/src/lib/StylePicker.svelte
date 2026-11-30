@@ -84,7 +84,7 @@
 <div class="modal-root" role="presentation" data-od-id="style-picker">
   <button class="modal-backdrop" type="button" aria-label="Close style browser" onclick={onClose}></button>
   <div class="modal style-picker" role="dialog" aria-modal="true" aria-labelledby="stylePickerTitle"
-    bind:this={panelEl} onkeydown={keydown} data-od-id="style-picker-panel">
+    tabindex="-1" bind:this={panelEl} onkeydown={keydown} data-od-id="style-picker-panel">
     <button class="btn ghost modal-close" type="button" onclick={onClose} aria-label="Close style browser">×</button>
     <h2 class="modal-title" id="stylePickerTitle">Browse styles</h2>
     <p class="field-hint style-picker-sub">Pick any number of styles. Selections stay pinned as chips on the form.</p>
@@ -96,7 +96,7 @@
       <div class="style-picker-families" role="tablist" aria-label="Genre families">
         {#each familyTabs as f (f)}
           <button class="chip" type="button" role="tab" aria-selected={family === f}
-            aria-pressed={family === f} onclick={() => (family = f)}>{f}</button>
+            onclick={() => (family = f)}>{f}</button>
         {/each}
       </div>
     </div>
@@ -104,7 +104,7 @@
     <div class="style-picker-results" role="listbox" aria-multiselectable="true" aria-label="Styles">
       {#each filtered as p (p.kind + ':' + p.key)}
         <button class="style-pick" type="button" role="option" aria-selected={activeKeys.has(p.key)}
-          aria-pressed={activeKeys.has(p.key)} onclick={() => onToggle(p, p.key)}
+          onclick={() => onToggle(p, p.key)}
           data-od-id="style-pick">
           <span class="style-pick-name">{p.name}</span>
           <span class="style-pick-tags">{(p.tags || []).slice(0, 4).join(' · ')}</span>
@@ -170,14 +170,14 @@
     transition: background 0.15s ease, border-color 0.15s ease;
   }
   .style-pick:hover { background: var(--surface-3); border-color: var(--text-faint); }
-  .style-pick[aria-pressed="true"] {
+  .style-pick[aria-selected="true"] {
     background: var(--accent);
     border-color: var(--accent);
   }
   .style-pick-name { font: 700 13px/1.2 var(--font); color: var(--text); }
-  .style-pick[aria-pressed="true"] .style-pick-name { color: var(--accent-ink); }
+  .style-pick[aria-selected="true"] .style-pick-name { color: var(--accent-ink); }
   .style-pick-tags { font: 500 11.5px/1.3 var(--font); color: var(--text-dim); }
-  .style-pick[aria-pressed="true"] .style-pick-tags { color: var(--accent-ink); opacity: 0.8; }
+  .style-pick[aria-selected="true"] .style-pick-tags { color: var(--accent-ink); opacity: 0.8; }
   .style-picker-empty { color: var(--text-dim); font: 500 13px/1.4 var(--font); padding: 12px 2px; }
   .style-picker-foot {
     display: flex;
