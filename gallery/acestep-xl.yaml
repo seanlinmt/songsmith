@@ -2,18 +2,32 @@ backend: ace-step
 known_usecases:
     - sound_generation
 name: acestep-xl
+# Mirror of the live takahe LocalAI model config (GET /api/models/config-json/acestep-xl,
+# 2026-12-01). shift must be 3.0 for turbo checkpoints: a shift of 1.0 causes pitched-
+# instrument timbre drift; see docs/capabilities.md "shift=3.0 for turbo checkpoints".
+# Pre-Ampere (compute < 8.0) cards need float32 (fp16 overflows -> NaN latents);
+# DiT offload keeps it in VRAM. See docs/capabilities.md "pre-Ampere fp16 overflow".
 options:
     - device:auto
     - use_flash_attention:true
     - offload_to_cpu:true
-    - offload_dit_to_cpu:false
+    - offload_dit_to_cpu:true
     - init_lm:true
     - lm_model_path:acestep-5Hz-lm-0.6B
     - lm_backend:pt
     - temperature:0.85
     - top_p:0.9
-    - inference_steps:8
+    - inference_steps:32
     - batch_size:1
     - shift:3.0
 parameters:
     model: acestep-v15-xl-turbo
+    top_p: 0.95
+    top_k: 40
+    min_p: 0
+    temperature: 0.9
+    max_tokens: 0
+    tfz: 1
+    typical_p: 1
+    seed: -1
+    logprobs: false

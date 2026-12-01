@@ -1,0 +1,36 @@
+backend: cuda13-ace-step
+known_usecases:
+    - sound_generation
+name: ace-step-turbo
+# Mirror of the live takahe LocalAI model config (GET /api/models/config-json/ace-step-turbo,
+# 2026-12-01). shift must be 3.0 for turbo checkpoints: a shift of 1.0 causes pitched-
+# instrument timbre drift ("a cello that does not sound like a cello"); see
+# docs/capabilities.md "shift=3.0 for turbo checkpoints".
+# Pre-Ampere (compute < 8.0) cards need float32 (fp16 overflows -> NaN latents);
+# DiT offload keeps it in VRAM. See docs/capabilities.md "pre-Ampere fp16 overflow".
+options:
+    - device:auto
+    - use_flash_attention:true
+    - offload_to_cpu:true
+    - offload_dit_to_cpu:true
+    - init_lm:true
+    - lm_model_path:acestep-5Hz-lm-0.6B
+    - lm_backend:pt
+    - temperature:0.70
+    - top_p:0.9
+    - lm_cfg_scale:3.0
+    - inference_steps:8
+    - guidance_scale:7.0
+    - batch_size:1
+    - shift:3.0
+parameters:
+    model: acestep-v15-turbo
+    top_p: 0.95
+    top_k: 40
+    min_p: 0
+    temperature: 0.9
+    max_tokens: 0
+    tfz: 1
+    typical_p: 1
+    seed: -1
+    logprobs: false

@@ -38,9 +38,11 @@ Playwright end-to-end suite against a live server.
   900 s LLM timeout is intentional and MUST NOT be shortened. Job errors MUST
   distinguish "LLM busy (timeout)" from "LLM unreachable".
 - **C3** — Configuration layering: runtime service config (endpoints, models,
-  API keys, `supports_extend`) lives in `data/settings.json` and is hot-editable
-  via `PATCH /api/config`. `.env` is process bootstrap only (`HOST`, `PORT`,
-  `DATA_DIR`); service config MUST NOT be added to `.env`.
+  `supports_extend`) lives in `data/settings.json` and is hot-editable via
+  `PATCH /api/config`. `.env` carries process bootstrap (`HOST`, `PORT`,
+  `DATA_DIR`) plus API keys (`LOCALAI_API_KEY`, `MUSIC_API_KEY`,
+  `IMAGE_API_KEY`, `LLM_API_KEY`) and MUST stay gitignored; endpoints and models
+  MUST NOT be added to `.env`. Keys resolve settings.json → env/.env → default.
 - **C4** — Wire contract: `/api/songs` request models use Suno's snake_case
   `GenParamsSpec` names (`prompt`, `tags`, `negative_tags`, `make_instrumental`,
   `batch_size`, `title`, `vocal_gender`, ...). Keep that contract.

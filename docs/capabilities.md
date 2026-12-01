@@ -29,7 +29,11 @@ Gallery install notes:
 - `GET /v1/models` → OpenAI model list.
 - `POST /models/available` → 2085 gallery entries; music-relevant ones found: `ace-step-turbo` (music+lyrics→song), `audioldm2` (sound effects/music via diffusers), `audio-cpp-stable-audio-sfx` (SFX only), TTS: `kokoro`, `qwen3-tts-cpp-*`, `vits-piper-*`, `pocket-tts`, `lfm2.5-audio-*`; ASR: `whisper*`, `whisperx-*`.
 - **`POST /v1/sound-generation`** — confirmed working for ACE-Step:
-  - Request fields used: `{"model": "ace-step-turbo", "prompt": "<style text>", "lyrics": "<[verse]/[chorus] tagged text>", "duration_seconds": N, "seed": N}`.
+  - Request fields used (verified against the live schema
+    `schema.ElevenLabsSoundGenerationRequest`): `{"model_id": "ace-step-turbo",
+    "caption": "<style text>", "lyrics": "<[verse]/[chorus] tagged text>",
+    "duration_seconds": N}`. The schema has **no** `seed` or `negative_prompt`
+    field, and `model`/`prompt` are ignored — see `docs/api-notes.md`.
   - Response: **HTTP 200, raw audio bytes — FLAC format** (`fLaC` magic, 24-bit, 48 kHz stereo), *not* WAV as initially assumed. ~1.5 MB per 10 s of audio.
   - First call took **7m40s** (model cold-load onto Metal + 10 s generation); steady-state timing being measured.
   - Instrumental test: prompt-only, no `lyrics` field → pure music. Vocal test with tagged lyrics: running.
@@ -311,4 +315,42 @@ network, port 6767→8080, all state in anonymous volumes (`/models`, `/backends
   worth trying chunk 256+ if boundary artifacts appear. The ScragVAE decoder swap
   (ACESTEP_VAE_CHECKPOINT=scragvae, upstream v0.1.7+) addresses HF attenuation
   directly but is unverified through LocalAI's backend.
+
+### pre-Ampere fp16 overflow — 100% NaN latents (fixed 2026-11-30)
+- Symptom: every `POST /v1/sound-generation` on takahe returned
+  `Generation produced NaN or Inf latents (shape=[1, 750, 64], dtype=torch.float16,
+  nan=48000)` — **every** latent NaN, on every seed, instrumental and lyric songs
+  alike. The app surfaced it as `sound-generation HTTP 500: …`.
+- Root cause: the GPU is an RTX 2080 Ti — compute capability **7.5**, pre-Ampere.
+  ACE-Step 1.5.0 selects `torch.float16` when `cuda_supports_bfloat16()` is false
+  (`major < 8`), and float16 overflows in the DiT/lyric path. The upstream error text
+  advises `ACESTEP_DTYPE=float32`, but that env var is only honoured by PR #1185,
+  which is still **open** — ace_step 1.5.0 never reads it (confirmed by grepping the
+  installed package; the only hit is the error string itself).
+- Fix applied on takahe (two files, both under
+  `/mnt/xfs2/localai/backends/cuda13-ace-step/`): in
+  `…/venv/lib/python3.11/site-packages/acestep/core/generation/handler/init_service_orchestrator.py`
+  and the `ACE-Step-1.5/` build copy, the pre-Ampere branch now defaults to
+  `torch.float32` (honouring `ACESTEP_DTYPE`/`ACESTEP_LM_DTYPE` if set). In `backend.py`
+  the 5Hz LM is pinned to float16 on pre-Ampere — it only emits text metadata, and
+  inheriting the DiT's float32 pushed total usage past 22 GB and OOM'd.
+  `.orig` backups sit beside each patched file. This is a **pip-installed package
+  patch**: a backend image upgrade will overwrite it — re-apply or wait for #1185.
+- Required model config on this card (written to the live yamls):
+  `offload_dit_to_cpu:true` plus `offload_to_cpu:true`; float32 DiT alone is ~14.7 GB.
+  `acestep-xl` at float32 needs ~16.6 GB and does **not** co-reside with other models
+  — it OOMs unless everything else is unloaded. `ace-step-turbo` (2B) at float32 is
+  the only model that reliably generates alongside normal load (~43 s for 30 s audio).
+- Operational gotcha: after `POST /backend/shutdown` LocalAI can report a model as
+  unloaded while its `cuda13-ace-step/backend.py` process still holds VRAM (observed:
+  two orphans pinning 21 GB, GPU free 67 MiB). `nvidia-smi
+  --query-compute-apps=pid,used_memory --format=csv` on the host and
+  `pkill -f "cuda13-ace-step/backend.py"` if needed. Separately, a
+  `device-side assert triggered` / `Sticky error detected` means the CUDA context is
+  already poisoned — it persists across requests on that process, so restart the
+  backend rather than retrying; a clean reload generates normally.
+- Verified after fix: `ace-step-turbo` → HTTP 200, `fLaC` 24-bit 48 kHz, requested
+  30 s produced exactly 30.000 s, mean volume −19.1 dB (real audio, not silence).
+  End-to-end through the app: lyric song and instrumental song both `done`, with
+  WAV + FLAC + cover PNG.
 

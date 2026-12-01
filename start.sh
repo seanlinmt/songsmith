@@ -5,13 +5,23 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# Load environment overrides if present
-if [ -f .env ]; then
-  # Export non-comment lines
-  export $(grep -v '^#' .env | xargs -0 2>/dev/null) || true
-fi
+# Load .env for the launcher's own bootstrap values (port cleanup, bind address).
+# This does NOT execute .env: values are read textually, so quotes, spaces and
+# inline comments cannot break the launcher. Existing environment variables win,
+# matching server/config.py (python-dotenv with override=False).
+env_get() {
+  local key="$1"
+  [ -f .env ] || return 1
+  sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*//p" .env \
+    | tail -n 1 \
+    | sed -e 's/[[:space:]]*#.*$//' \
+    | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" \
+    | sed -e 's/[[:space:]]*$//'
+}
 
+HOST="${HOST:-$(env_get HOST)}"
 HOST="${HOST:-127.0.0.1}"
+PORT="${PORT:-$(env_get PORT)}"
 PORT="${PORT:-8788}"
 
 echo "==> Checking port ${PORT}..."

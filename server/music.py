@@ -2,7 +2,7 @@
 
 Verified contract (docs/api-notes.md):
 - POST /v1/sound-generation, HTTP 200, raw FLAC bytes (24-bit, 48 kHz stereo).
-- For instrumental songs the `lyrics` key is OMITTED entirely (prompt-only).
+- For instrumental songs the `lyrics` key is OMITTED entirely (caption-only).
 - Save FLAC master to data/audio/<song_id>.flac; if ffmpeg is on PATH,
   transcode to wav and prefer the wav as audio_path (flac kept as master).
 - Duration via ffprobe; do NOT use stdlib `wave` (response is FLAC).
@@ -44,7 +44,7 @@ async def check_health() -> dict:
 
 async def request_ace_step(
     prompt: str, lyrics: str, instrumental: bool,
-    duration: int, seed: int | None,
+    duration: int,
     style_prompt: str | None = None,
     negative_tags: list[str] | None = None,
     vocal_gender: str | None = None,
@@ -52,22 +52,30 @@ async def request_ace_step(
     """Single point of truth for the ACE-Step request format.
 
     Returns the raw response bytes (FLAC).
+
+    LocalAI's `ElevenLabsSoundGenerationRequest` schema has no `seed` or
+    `negative_prompt` field. A per-song seed is still generated and stored for
+    bookkeeping/display, but the backend samples with its own default
+    (`seed=-1`). Negative tags have no dedicated channel either, so they are
+    folded into the caption as an "avoid" clause rather than being dropped.
     """
     sent_prompt = style_prompt or prompt
+    if negative_tags:
+        # Only style channel the schema exposes is `caption`.
+        sent_prompt = f"{sent_prompt}, avoid {', '.join(negative_tags)}"
     if vocal_gender:
         # ACE-Step has no verified vocal-gender field; hint it via the prompt.
         sent_prompt = f"{sent_prompt}, {vocal_gender} vocals"
     payload = {
-        "model": config.MUSIC_MODEL,
-        # style_prompt is a richer replacement for the raw prompt
-        "prompt": sent_prompt,
+        "model_id": config.MUSIC_MODEL,
+        # LocalAI's /v1/sound-generation binds to ElevenLabsSoundGenerationRequest:
+        # `caption` sets the style in advanced mode (preserving `lyrics` and
+        # `duration_seconds`, unlike `text` which triggers simple sample mode).
+        "caption": sent_prompt,
         "duration_seconds": duration,
-        "seed": seed,
     }
     if not instrumental:
         payload["lyrics"] = lyrics  # omitted entirely when instrumental
-    if negative_tags:
-        payload["negative_prompt"] = ", ".join(negative_tags)
 
     async def _post() -> httpx.Response:
         return await client.post(
@@ -85,28 +93,18 @@ async def request_ace_step(
 
     async with httpx.AsyncClient(headers=_localai_headers()) as client:
         resp = await _post()
-        if resp.status_code >= 400 and "negative_prompt" in payload:
-            # Older builds may reject the unknown field: retry once without it.
-            log.warning("sound-generation rejected negative_prompt (%d); retrying without it", resp.status_code)
-            payload.pop("negative_prompt")
-            resp = await _post()
         if resp.status_code == 500:
             # Remote ACE-Step can hit fp16 NaN latents for certain
-            # (lyrics, seed) pairs; a fresh seed sometimes clears it.
+            # (lyrics, seed) pairs. The schema accepts no seed, so the backend
+            # samples with its own default (seed=-1); re-posting gives it a
+            # fresh draw.
             # NOTE: on hosts with the fp16 overflow the NaN rate for real
             # lyrics approaches 100% — the real fix is server-side
             # (ACESTEP_DTYPE=float32 or --backend pt). Keep this cheap: one
             # retry, so failed jobs surface the server error quickly.
             body = resp.text[:200]
             if "NaN" in body or "nan" in body:
-                import random
-
-                fresh = random.randrange(1, 2**31)
-                log.warning(
-                    "sound-generation NaN latents (seed=%s); retrying once with seed=%s",
-                    payload.get("seed"), fresh,
-                )
-                payload["seed"] = fresh
+                log.warning("sound-generation NaN latents; retrying once")
                 resp = await _post()
         if resp.status_code >= 400:
             raise _err(resp)
@@ -149,7 +147,7 @@ async def _probe_duration(path) -> int | None:
 
 async def generate(
     song_id: str, prompt: str, lyrics: str, instrumental: bool,
-    duration: int, seed: int | None,
+    duration: int,
     style_prompt: str | None = None,
     negative_tags: list[str] | None = None,
     vocal_gender: str | None = None,
@@ -159,9 +157,13 @@ async def generate(
     Returns {"audio_path": "audio/<id>.wav"|".flac", "duration_seconds": int|None}.
     The .flac master is always kept; .wav (when ffmpeg is available) is the
     preferred playback copy.
+
+    No `seed` parameter: LocalAI's sound-generation schema does not accept one,
+    so the backend samples freely. Seeds are still stored on the song row by the
+    caller for display.
     """
     flac_bytes = await request_ace_step(
-        prompt, lyrics, instrumental, duration, seed,
+        prompt, lyrics, instrumental, duration,
         style_prompt=style_prompt, negative_tags=negative_tags,
         vocal_gender=vocal_gender,
     )

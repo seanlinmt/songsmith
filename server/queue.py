@@ -83,7 +83,6 @@ async def _run_generation(job: dict) -> None:
     lyrics = song["lyrics"] or ""
     instrumental = song["instrumental"]
     duration = song["duration_seconds"] or 60
-    seed = song["seed"]
 
     # 1. Lyrics via LLM if needed (also yields a title in the same call)
     llm_title: str | None = None
@@ -132,7 +131,6 @@ async def _run_generation(job: dict) -> None:
         lyrics=lyrics,
         instrumental=instrumental,
         duration=duration,
-        seed=seed,
         style_prompt=style_prompt,
         negative_tags=negative_tags,
         vocal_gender=song.get("vocal_gender"),
@@ -175,7 +173,6 @@ async def _run_extend(job: dict) -> None:
 
     song_id = song["id"]
     duration = song["duration_seconds"] or (parent.get("duration_seconds") or 60) * 2
-    seed = song["seed"]
 
     _update_job(job_id, progress=0.2, message="extending song")
     if song.get("continue_at") is not None:
@@ -198,7 +195,6 @@ async def _run_extend(job: dict) -> None:
         lyrics=parent["lyrics"] or "",
         instrumental=parent["instrumental"],
         duration=duration,
-        seed=seed,
         style_prompt=parent.get("style_prompt"),
         negative_tags=parent_neg or [],
         vocal_gender=parent.get("vocal_gender"),

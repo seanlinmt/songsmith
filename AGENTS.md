@@ -27,9 +27,13 @@ make dev   # ./start.sh: clears port, creates .venv, installs requirements,
 - **Runtime service config** lives on the Settings page, persisted to
   `data/settings.json`, hot-editable via `PATCH /api/config`. Covers endpoints,
   model names, API keys, `supports_extend`. `server/config.py` merges it over
-  built-in defaults, so the app boots without it. Do not add service config to
-  `.env`.
-- **`.env` is process bootstrap only**: `HOST`, `PORT`, `DATA_DIR`.
+  built-in defaults, so the app boots without it.
+- **`.env` is process bootstrap + credentials**: `HOST`, `PORT`, `DATA_DIR`, and
+  the API keys (`LOCALAI_API_KEY`, `MUSIC_API_KEY`, `IMAGE_API_KEY`,
+  `LLM_API_KEY`). It is gitignored; `.env.example` holds the template. Keys
+  resolve settings.json → env/.env → default, so a key set on the Settings page
+  wins over `.env`. Never commit real keys; endpoints and models do not belong
+  in `.env`.
 
 ## External services (generation fails without them; app still boots)
 

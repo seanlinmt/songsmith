@@ -1,24 +1,55 @@
-"""Configuration: code defaults + data/settings.json overrides.
+"""Configuration: code defaults + data/settings.json overrides + .env secrets.
 
-All service settings (endpoints, models, API keys, capabilities) are edited
-via the Settings page (PATCH /api/config) and persisted to
-DATA_DIR/"settings.json". Only process-bootstrap values (HOST, PORT,
-DATA_DIR) still come from the environment — they are needed before the
-server (and therefore the Settings page) can run.
+Service settings (endpoints, models, capabilities) are edited via the Settings
+page (PATCH /api/config) and persisted to DATA_DIR/"settings.json". API keys may
+instead be supplied through the gitignored project `.env` so credentials never
+need to sit in tracked files or in the data directory.
+
+Precedence, by value class:
+
+- API keys: an explicit DATA_DIR/"settings.json" value, then the process
+  environment / project `.env`, then empty.
+- Bootstrap (HOST, PORT, DATA_DIR): the process environment / project `.env`,
+  then the code default.
+- Endpoints and model names: DATA_DIR/"settings.json", then the code default.
+  They are deliberately NOT read from `.env` — they stay hot-editable through the
+  Settings page.
+
+`.env` is loaded here (not by the launcher) so keys work when uvicorn is run
+directly as well. Real environment variables always win over `.env`.
 """
 import json
 import os
 from pathlib import Path
 
-# Bootstrap (not exposed on the Settings page — the server must be running
-# to serve it). Plain environment variables; .env is no longer auto-loaded.
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _load_env_file() -> None:
+    """Load the gitignored project .env without overriding real env vars."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:  # dotenv is in requirements.txt; degrade gracefully
+        return
+    env_file = _PROJECT_ROOT / ".env"
+    if env_file.is_file():
+        load_dotenv(env_file, override=False)
+
+
+_load_env_file()
+
+
 def _get(key: str, default: str) -> str:
-    return os.environ.get(key, default).strip()
+    """Read a bootstrap value, falling back to `default` when unset OR blank."""
+    return os.environ.get(key, "").strip() or default
 
 
+def _env(key: str) -> str:
+    return os.environ.get(key, "").strip()
+
+
+# DATA_DIR/ and PORT: a blank value (e.g. `DATA_DIR=` in .env) must not silently
+# relocate data into the repo root or crash int('').
 DATA_DIR = Path(_get("DATA_DIR", "data"))
 if not DATA_DIR.is_absolute():
     DATA_DIR = _PROJECT_ROOT / DATA_DIR
@@ -46,11 +77,12 @@ LLM_URL = DEFAULTS["llm_url"]
 LLM_MODEL = DEFAULTS["llm_model"]
 MUSIC_MODEL = DEFAULTS["music_model"]
 IMAGE_MODEL = DEFAULTS["image_model"]
-# API keys: music/image fall back to the shared LocalAI key when unset.
-LOCALAI_API_KEY = ""
-MUSIC_API_KEY = ""
-IMAGE_API_KEY = ""
-LLM_API_KEY = ""
+# API keys: seeded from the environment / gitignored .env (see _apply_overrides
+# for the settings.json overlay), music/image fall back to the shared LocalAI key.
+LOCALAI_API_KEY = _env("LOCALAI_API_KEY")
+MUSIC_API_KEY = _env("MUSIC_API_KEY") or LOCALAI_API_KEY
+IMAGE_API_KEY = _env("IMAGE_API_KEY") or LOCALAI_API_KEY
+LLM_API_KEY = _env("LLM_API_KEY")
 
 HOST = _get("HOST", "127.0.0.1")
 PORT = int(_get("PORT", "8788"))
@@ -76,10 +108,17 @@ def _apply_overrides(settings: dict) -> None:
     MUSIC_MODEL = str(settings.get("music_model") or DEFAULTS["music_model"]).strip()
     IMAGE_MODEL = str(settings.get("image_model") or DEFAULTS["image_model"]).strip()
 
-    LOCALAI_API_KEY = str(settings.get("localai_api_key") or "").strip()
-    MUSIC_API_KEY = str(settings.get("music_api_key") or LOCALAI_API_KEY).strip()
-    IMAGE_API_KEY = str(settings.get("image_api_key") or LOCALAI_API_KEY).strip()
-    LLM_API_KEY = str(settings.get("llm_api_key") or "").strip()
+    # Keys: an explicit settings.json value wins (Settings page edits), else the
+    # environment / .env value, else empty. music/image fall back to the shared
+    # LocalAI key so a single credential covers both services.
+    LOCALAI_API_KEY = str(settings.get("localai_api_key") or _env("LOCALAI_API_KEY")).strip()
+    MUSIC_API_KEY = str(
+        settings.get("music_api_key") or _env("MUSIC_API_KEY") or LOCALAI_API_KEY
+    ).strip()
+    IMAGE_API_KEY = str(
+        settings.get("image_api_key") or _env("IMAGE_API_KEY") or LOCALAI_API_KEY
+    ).strip()
+    LLM_API_KEY = str(settings.get("llm_api_key") or _env("LLM_API_KEY")).strip()
 
     if "supports_extend" in settings:
         value = settings["supports_extend"]

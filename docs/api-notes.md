@@ -2,17 +2,17 @@
 
 ## Music generation — CONFIRMED working
 POST {LOCALAI_URL}/v1/sound-generation
-Request JSON:
+Request JSON (`schema.ElevenLabsSoundGenerationRequest`):
 ```json
 {
-  "model": "ace-step-turbo",
-  "prompt": "dreamy synth-pop, female vocals, airy pads, 110 bpm",
+  "model_id": "ace-step-turbo",
+  "caption": "dreamy synth-pop, female vocals, airy pads, 110 bpm",
   "lyrics": "[verse]\nNeon lights...\n[chorus]\nHold the night...",
-  "duration_seconds": 15,
-  "seed": 7
+  "duration_seconds": 15
 }
 ```
-- For instrumental: **omit the `lyrics` key entirely** (prompt-only).
+- LocalAI binds `/v1/sound-generation` to `ElevenLabsSoundGenerationRequest`: `"model"` is silently ignored (causing LocalAI to fall back to the first `sound_generation` model), `"caption"` (not `"prompt"` or `"text"`) sets the style in advanced mode while preserving `lyrics` and `duration_seconds` (`"text"` activates `create_sample` simple mode), and `"seed"` / `"negative_prompt"` are not on the schema.
+- For instrumental: **omit the `lyrics` key entirely** (caption-only).
 - Response: HTTP 200, raw **FLAC bytes** (`fLaC` magic, 24-bit, 48 kHz stereo). NOT wav.
 - Measured: 10 s audio cold = 7m40s (model load); 15 s audio warm = 35 s (~2.3× realtime).
 
