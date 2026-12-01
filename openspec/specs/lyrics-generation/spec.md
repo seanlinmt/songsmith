@@ -84,7 +84,7 @@ The system SHALL condense lyrics and description into a short visual scene descr
 ## Constraints
 
 - C2 — The 900 s LLM timeout is intentional; busy vs unreachable must stay distinct.
-- C3 — The LLM endpoint, model, and API key come from runtime settings, not `.env`.
+- C3 — The LLM endpoint and model come from runtime settings; the API key resolves settings.json → env/.env → default.
 - C1 — Section tags emitted here are consumed by ACE-Step.
 
 ## Known Gaps

@@ -67,7 +67,7 @@ The system SHALL report `supports_extend` as the explicit override when present 
 - **THEN** `supports_extend()` returns false
 
 ### Requirement: Bootstrap-only environment boundary
-The system SHALL read only `HOST`, `PORT`, and `DATA_DIR` from the environment for process bootstrap, and SHALL NOT require service endpoints, models, or keys from `.env`.
+The system SHALL read only `HOST`, `PORT`, and `DATA_DIR` from the environment for process bootstrap, and SHALL NOT require service endpoints or models from `.env`.
 
 **ID**: REQ-configuration-management-005
 **Class**: state
@@ -81,10 +81,29 @@ The system SHALL read only `HOST`, `PORT`, and `DATA_DIR` from the environment f
 - **WHEN** `DATA_DIR` is set to a relative path
 - **THEN** it is resolved against the project root and all data files use it
 
+### Requirement: API key resolution from environment and .env
+The system SHALL accept API keys from the gitignored project `.env` and SHALL resolve them with precedence: an explicit `data/settings.json` value, then the process environment or `.env`, then empty. `.env` SHALL be loaded with `override=False` so real environment variables win. `MUSIC_API_KEY` and `IMAGE_API_KEY` SHALL fall back to `LOCALAI_API_KEY` when unset.
+
+**ID**: REQ-configuration-management-006
+**Class**: security
+**Verification**: `server/config.py`
+
+#### Scenario: API key from .env is used
+- **WHEN** `.env` supplies `LOCALAI_API_KEY` and `data/settings.json` has no key
+- **THEN** music and cover-art requests carry that key as a bearer token
+
+#### Scenario: Settings-page key wins over .env - failure
+- **WHEN** `data/settings.json` holds an explicit `llm_api_key`
+- **THEN** that value is used instead of the `.env` value
+
+#### Scenario: Real environment overrides .env - failure
+- **WHEN** `LLM_API_KEY` is exported in the process environment and `.env` also sets it
+- **THEN** the exported value is used
+
 ## Constraints
 
-- C3 — Runtime service config lives in `data/settings.json`, hot-editable; `.env` is bootstrap only.
-- C6 — API keys are stored in `settings.json`; there is no auth layer.
+- C3 — Runtime service config lives in `data/settings.json`, hot-editable; `.env` is bootstrap plus credentials (gitignored).
+- C6 — API keys resolve settings.json → env/.env → default; there is no auth layer.
 
 ## Known Gaps
 
